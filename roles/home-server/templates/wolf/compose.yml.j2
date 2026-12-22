@@ -1,0 +1,35 @@
+---
+# Wolf (games-on-whales) — Moonlight/GameStream-Host.
+# Managed by Ansible (role: home-server, task: wolf). Aenderungen hier, nicht auf dem Host.
+services:
+  wolf:
+    image: "{{ wolf_image }}"
+    container_name: wolf
+    hostname: wolf
+    environment:
+      - WOLF_RENDER_NODE={{ wolf_render_node }}
+      - NVIDIA_DRIVER_VOLUME_NAME={{ wolf_nvidia_volume }}
+      - WOLF_STOP_CONTAINER_ON_EXIT=True
+      - WOLF_LOG_LEVEL={{ wolf_log_level }}
+    volumes:
+      - ./wolf-cfg:/etc/wolf:rw
+      - /var/run/docker.sock:/var/run/docker.sock:rw
+      - /mnt/dev:/dev:rw
+      - /mnt/udev:/run/udev:rw
+      - nvidia-driver-vol:/usr/nvidia:rw
+    tmpfs:
+      - /usr/share/egl/egl_external_platform.d
+    devices:
+{% for dev in wolf_devices %}
+      - {{ dev }}
+{% endfor %}
+    device_cgroup_rules:
+      - 'c 13:* rmw'
+      - 'c 10:* rmw'
+    network_mode: host
+    restart: unless-stopped
+
+volumes:
+  nvidia-driver-vol:
+    external: true
+    name: "{{ wolf_nvidia_volume }}"
