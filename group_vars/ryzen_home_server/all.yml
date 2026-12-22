@@ -31,6 +31,24 @@ tailscale_auth_key: "{{ tailscale_auth_key_vault }}"
 tailscale_host_path: "{{ tailscale_host_path_vault }}"
 pihole_password: "{{ pihhole_password_vault }}"
 
+# --- Wolf (games-on-whales, CT 102) — keine Secrets, nur Host-Pfade/Tuning ---
+# wolf-cfg (TLS-Key/Cert, Pairing, config.toml) ist Runtime-State und wird nicht getemplatet.
+wolf_host_path: /opt/wolf
+wolf_image: "ghcr.io/games-on-whales/wolf:stable"
+wolf_render_node: /dev/dri/renderD129
+wolf_nvidia_volume: nvidia-driver-vol
+wolf_log_level: DEBUG
+wolf_devices:
+  - /dev/dri
+  - /dev/uinput
+  - /dev/nvidia0
+  - /dev/nvidiactl
+  - /dev/nvidia-modeset
+  - /dev/nvidia-uvm
+  - /dev/nvidia-uvm-tools
+  - /dev/nvidia-caps/nvidia-cap1
+  - /dev/nvidia-caps/nvidia-cap2
+
 # --- backup.sh knobs ---
 # borg-check-Gate im backup.sh (daily quick / weekly full). Marcel hat es live
 # auskommentiert (2026-10-30, Backup-Probleme-Analyse) — hier AUS, damit der
