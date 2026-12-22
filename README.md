@@ -67,33 +67,20 @@ und weckt nicht. smartd weckt dank `-n standby,q` nicht beim 30-min-Poll.
 Pool-Rollen sind als Defaults gesetzt: HDD-Big=data (10 min),
 SSD-Pool=boot (nie).
 
-## NVIDIA GPU stack (role: `nvidia_driver`)
+## NVIDIA GPU
 
-RTX 3070 Ti on the Proxmox host; consumers on the same version:
-- **Proxmox host (`proxmox_ryzen`)**: full driver via official `.run` installer
-  (DKMS-free, self-built module), persistence mode, DRM modeset.
-- **home-server LXC 102 (`ryzen_home_server`)**: userspace overlay only (no
-  kernel module) — pushed from the SAME cached installer by the `nvidia_driver`
-  role (identical version, asserted). Device passthrough (`/dev/dri`, nvidia
-  device majors, uinput/fuse) via `proxmox_host`. The GPU consumer in the LXC
-  is the Wolf container (games-on-whales, GPU-Streaming).
+Der NVIDIA-Treiber (RTX 3070 Ti) auf dem Proxmox-Host wird **manuell**
+installiert/geupdatet — NICHT mehr per Ansible (frühere Rolle `nvidia_driver`
+entfernt, 2026-12-22). Der laufende Treiber-Stack (Host + Userspace-Overlay in
+CT 102) bleibt unverändert im System.
 
-**Single source of truth** for the version: `group_vars/all/nvidia_driver.yml`
-→ `nvidia_driver_version`. Bump consumers by changing that one variable.
-Current pin: `595.99.02` (latest production branch WITH keylase NvFBC patch —
-595.104.02 is newer but has no NvFBC patch yet).
+Vom Ansible verwaltet bleibt nur die **Passthrough-Infrastruktur**
+(`proxmox_host`-Rolle, Ziel `proxmox_ryzen`): Device-Nodes zur Boot-Zeit
+(`/etc/modules`, nvidia-modeset-Node-Service), LXC-102-Device-Passthrough
+(`/dev/dri`, nvidia-majors, uinput/fuse) und Char-Device-Reparatur im CT.
+Wolf (games-on-whales) im CT 102 konsumiert genau diese Nodes.
 
 Dry-run:
 ```bash
-ansible-playbook site.yml --tags nvidia_driver --limit 'proxmox_ryzen,ryzen_home_server' --check --diff
+ansible-playbook site.yml --limit proxmox_ryzen --check --diff
 ```
-
-Anwenden (host driver upgrade — reboot danach nötig):
-```bash
-ansible-playbook site.yml --tags nvidia_driver --limit proxmox_ryzen
-ansible-playbook site.yml --tags nvidia_driver --limit ryzen_home_server
-```
-
-Wichtig: nach dem Host-Reboot den CT-102-Userspace-Overlay-Run nochmal
-durchlaufen lassen (`--tags nvidia_driver --limit ryzen_home_server`), damit
-der Userspace-Stack gegen das neue Kernel-Modul installiert.

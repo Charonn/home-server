@@ -1,7 +1,8 @@
 ---
 # home-server LXC (vmid 102) on this Proxmox host.
-# Hostet mehrere Anwendungen — Wolf (games-on-whales) nutzt das LXC-userspace-
-# Overlay direkt im CT (nvidia_driver role, CT 102).
+# Hostet mehrere Anwendungen — Wolf (games-on-whales, GPU-Streaming) nutzt
+# Device-Passthrough via proxmox_host-Rolle. Der NVIDIA-Treiber auf dem Host
+# wird NICHT von Ansible verwaltet (manuell installiert, bleibt wie er ist).
 home_server_lxc_vmid: 102
 home_server_lxc_hostname: "home-server"
 home_server_lxc_cores: 6

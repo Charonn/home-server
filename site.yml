@@ -4,9 +4,10 @@
   become: yes
   roles:
     - role: proxmox_host
-    - role: nvidia_driver
-      tags:
-        - "nvidia_driver"
+    # nvidia_driver-Rolle ENTFERNT (Marcel, 2026-12-22): der Treiber laeuft
+    # auf dem Host und wird NICHT mehr von Ansible verwaltet (Installer-Run
+    # gegen geladenes Modul scheitert eh). GPU-Passthrough-Infrastruktur
+    # (Device-Nodes, LXC-Config) bleibt in der proxmox_host-Rolle.
     - role: idle_power
       tags:
         - "idle_power"
