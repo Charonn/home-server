@@ -21,5 +21,9 @@
   include_tasks: "immich.yml"
   tags:
     - "immich"
+- name: "wolf"
+  include_tasks: "wolf.yml"
+  tags:
+    - "wolf"
 # - name: "beszel"
 #   include_tasks: "beszel.yml"
