@@ -5,7 +5,7 @@
 # Single source of truth: nvidia_driver_version in group_vars/all/nvidia_driver.yml
 # (NOT default.yml). Consumers all run the IDENTICAL version: this role installs
 # the host module+userspace AND pushes the userspace overlay into the GPU
-# consumer LXCs (CT 102 'home-server', CT 110 'steam') from the same cached .run
+# consumer LXC (CT 102 'home-server', Wolf) from the same cached .run
 # (ct_userspace.yml). Never bump the pin without re-running both.
 #
 # Check-mode contract (CI runs site.yml with --check against live hosts):
@@ -173,6 +173,6 @@
       (if this ran in apply mode). A reboot is required to swap the kernel
       module if the installed version differs from the loaded one — check:
         nvidia-smi   (driver_version col vs loaded module)
-      After reboot, re-apply the steam/headless tags if userspace needed
+      After reboot, re-apply the nvidia_driver tag if userspace needed
       a reinstall against the new module.
   when: not ansible_check_mode

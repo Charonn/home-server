@@ -1,13 +1,12 @@
 ---
 # nvidia_driver: CT userspace overlay — ONE code path for every LXC that
 # consumes the GPU from ryzen (loop over nvidia_driver_ct_userspace_vmids in
-# tasks/main.yml; loop var = nvidia_ct_vmid: CT 102 'home-server', 110 'steam').
+# tasks/main.yml; loop var = nvidia_ct_vmid: CT 102 'home-server').
 #
-# The CTs see the GPU via LXC device passthrough (CT 102 via proxmox_host,
-# CT 110 manual per the steam role's READ-ONLY rule) but have NO kernel
-# module: they run a userspace overlay extracted from the SAME cached .run
-# the host installed from — version parity is structural by construction,
-# and the post-push verify enforces it hard.
+# The CT sees the GPU via LXC device passthrough (applied by proxmox_host) but
+# has NO kernel module: it runs a userspace overlay extracted from the SAME
+# cached .run the host installed from — version parity is structural by
+# construction, and the post-push verify enforces it hard.
 #
 # Check-mode contract (CI runs site.yml --check):
 #   * discovery (pct exec, read-only): check_mode: false — runs in CI

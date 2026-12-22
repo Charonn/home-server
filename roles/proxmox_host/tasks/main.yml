@@ -146,14 +146,14 @@
         line: "{{ item }}"
         state: present
       loop:
-        # fuse + uinput: Legacy vom entfernten steam-headless-Stack (lineinfile
-        # kann nicht zurückziehen) — heute ohne Verbraucher, unschädlich; raus
-        # damit nur bei einer bewussten CT-Konfig-Rotation.
+        # fuse + uinput: virtuelle Devices fuer den Wolf-Container (games-on-
+        # whales nutzt uinput fuer Virtual-Input). Raus damit nur bei einer
+        # bewussten CT-Konfig-Rotation.
         - "lxc.mount.entry: /dev/fuse dev/fuse none bind,optional,create=file"
         - "lxc.mount.entry: /dev/uinput dev/uinput none bind,optional,create=file"
         # NVIDIA DRM nodes, via by-path symlinks so they survive GPU
         # renumbering across reboots (pci 01:00.0 = GTX 1050 Ti here).
-        # Required for Sunshine kmsgrab capture and OpenGL/Vulkan.
+        # Required for OpenGL/Vulkan + capture in GPU-consumer containers (Wolf).
         - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-card dev/dri/card0 none bind,optional,create=file"
         - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-render dev/dri/renderD129 none bind,optional,create=file"
         # uinput (10:223) and fuse (10:229) device nodes
@@ -163,7 +163,7 @@
         # (nvidia=195 and modeset=234 are already allowed in the base config)
         - "lxc.cgroup2.devices.allow: c 506:* rwm"
         - "lxc.cgroup2.devices.allow: c 509:* rwm"
-        # /dev/input event devices for Sunshine virtual input
+        # /dev/input event devices for virtual input (Wolf/games-on-whales)
         - "lxc.cgroup2.devices.allow: c 13:* rwm"
         # Physical input devices (may be empty on a headless host; harmless)
         - "lxc.mount.entry: /dev/input dev/input none bind,optional,create=dir"
@@ -193,9 +193,9 @@
       register: nvidia_modules_boot
 
     - name: Deploy nvidia-modeset device node service (creates /dev/nvidia-modeset at boot)
-      # NvFBC (Sunshine capture) opens /dev/nvidia-modeset (c 195:254). The node
+      # NvFBC capture clients open /dev/nvidia-modeset (c 195:254). The node
       # is created lazily by nvidia-modprobe; without it NvFBC fails and
-      # Sunshine falls back to KMS. One-shot service ensures it exists early.
+      # clients fall back to KMS. One-shot service ensures it exists early.
       ansible.builtin.copy:
         dest: /etc/systemd/system/nvidia-modeset-device.service
         content: |
