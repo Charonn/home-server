@@ -29,6 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Guard fuer die --diff-Leak-Klasse (runs 38755625627 + 38170084049): ein Render,
+      # der eine Secret-Var enthaelt, wird vom Check-Mode-Diff vollstaendig geloggt.
+      # Der Scan laeuft VOR jedem ansible-step, ist stdlib-only und braucht kein Vault.
+      - name: Secret-Scan (Template-Renders vor dem --diff-Lauf)
+        run: python3 scripts/check_secrets.py
+
       - name: Install ansible
         run: pipx install ansible-core
 

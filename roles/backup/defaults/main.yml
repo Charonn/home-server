@@ -19,11 +19,23 @@ backup_mariadb_backup_dir: /opt/mariadb_backup
 backup_mariadb_backup_dir2: /mnt/backups/mariadb   # Spiegel für Borg (DATA_SOURCE — Original-Verhalten)
 backup_mariadb_dump_retention_days: 356   # Original: -mtime +356
 
+# PostgreSQL (Immich): naechtlicher pg_dump im Custom-Format (-Fc).
+# Der container-lokale Socket ist trust-authentifiziert (pg_hba: "local all all trust"),
+# pg_dump braucht also kein Passwort -> kein Secret in Script oder Env-File.
+# DB/User kommen aus der Immich-Compose (DB_USERNAME/DB_DATABASE_NAME).
+backup_postgres_container: "postgres"
+backup_postgres_user: "immich"
+backup_postgres_databases:
+  - immich
+backup_postgres_backup_dir: /mnt/backups/postgres   # Borg-Quelle (DATA_SOURCE)
+backup_postgres_dump_retention_days: 30   # borg haelt 7d/4w/12m/2y; Roh-Dir = schneller Restore-Cache
+
 # Borg-Datenquellen (identisch zum Original, ohne 'mariadb_backup'-Kopie — die geht nur ins Ziel)
 backup_borg_data_sources:
   - /opt/nextcloud_data
   - /opt/paperless
   - /mnt/backups/mariadb
+  - /mnt/backups/postgres
   - /opt/immich
 backup_borg_repo: /mnt/backups/homeserver
 backup_borg_name: homeserver-backup

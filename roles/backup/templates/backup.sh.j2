@@ -6,6 +6,8 @@
 # Basis-Verhalten wie das Original (Karte t_63c81ce9): MariaDB -> Borg -> prune -> rclone.
 # Erweitert 2026-10-11 (Marcel-OK): borg-check-Gate, prune VOR create, woechentlicher Full-Check,
 #   leere-db-liste-Guard, rclone mit SKIP statt exit-1 (kein Script-Abbruch durch Parallel-Lauf).
+# Erweitert 2026-12-22: naechtlicher pg_dump (PostgreSQL/Immich) nach /mnt/backups/postgres und
+#   als eigene Borg-Quelle. Nutzt den container-lokalen Trust-Socket -> keine Credentials im Script.
 
 set -euo pipefail
 
@@ -118,13 +120,36 @@ find "$MARIADB_BACKUP_DIR" -type f -name "*.sql.gz" -mtime +{{ backup_mariadb_du
 find "$MARIADB_BACKUP_DIR2" -type f -name "*.sql.gz" -mtime +{{ backup_mariadb_dump_retention_days }} -exec rm {} \;
 log "MariaDB Backup End"
 
+# ---------- 4) PostgreSQL dumps (Immich) ----------
+# pg_hba im Container: "local all all trust" -> pg_dump braucht kein Passwort.
+# Damit bleibt der Secret-Contract unberuehrt: keine Credentials im Script oder Env-File.
+STEP="PostgreSQL dumps"
+log "PostgreSQL Backup Start"
+mkdir -p "{{ backup_postgres_backup_dir }}"
+for db in {{ backup_postgres_databases | join(' ') }}; do
+  echo "Backing up database: $db"
+  out="{{ backup_postgres_backup_dir }}/${DATE}_${db}.dump"
+  # --format=custom: komprimiert + pg_restore-faehig. Kein TTY (-t), sonst korrumpiert der Binaerstrom.
+  if ! docker exec "{{ backup_postgres_container }}" \
+      pg_dump -U "{{ backup_postgres_user }}" -d "$db" \
+        --format=custom --no-owner --no-privileges > "$out"; then
+    rm -f "$out"
+    fail "pg_dump $db fehlgeschlagen"
+  fi
+  [[ -s "$out" ]] || fail "pg_dump $db lieferte 0 Bytes"
+done
+# Retention: borg haelt 7d/4w/12m/2y — das Roh-Verzeichnis ist nur der schnelle Restore-Cache.
+find "{{ backup_postgres_backup_dir }}" -type f -name '*.dump' \
+  -mtime +{{ backup_postgres_dump_retention_days }} -exec rm {} \;
+log "PostgreSQL Backup End"
+
 # maintenance:mode SOBALD wie moeglich wieder off — borg/prune brauchen NC nicht im Maintenance-Modus
 STEP="Nextcloud maintenance off"
 log "Nextcloud maintenance:mode --off"
 docker exec -u www-data nextcloud-app2 php occ maintenance:mode --off
 NC_MAINTENANCE_ON=0
 
-# ---------- 4) Borg PRUNE VOR create ----------
+# ---------- 5) Borg PRUNE VOR create ----------
 # Grund (statt create-then-prune): Prune gibt Speicher/Archiv-Slots frei, und es prueft beim
 # Durchlaufen der Segmente die Repo-Struktur. Wenn prune fehlschlaegt, brechen wir ab —
 # kein create auf ein moeglicherweise korruptes Repo, kein rclone-Sync eines Fehlstands.
@@ -136,14 +161,14 @@ borg prune --list --stats "$BORG_LOCAL_REPO" \
   --keep-monthly={{ backup_borg_keep_monthly }} \
   --keep-yearly={{ backup_borg_keep_yearly }}
 
-# ---------- 5) Borg create ----------
+# ---------- 6) Borg create ----------
 STEP="Borg create"
 log "Borg create Start"
 borg create --stats --progress \
   "$BORG_LOCAL_REPO"::"$(date +%Y-%m-%d)-${BORG_BACKUP_NAME}" \
   $DATA_SOURCE
 
-# ---------- 6) rclone sync (NUR nach erfolgreichem borg create+prune) ----------
+# ---------- 7) rclone sync (NUR nach erfolgreichem borg create+prune) ----------
 STEP="rclone sync"
 if pgrep -x "rclone" > /dev/null; then
   # Skip statt exit-1: kein Parallel-Sync, aber borg-Ergebnis stand heute trotzdem
