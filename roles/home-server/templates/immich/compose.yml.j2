@@ -4,7 +4,8 @@ services:
     container_name: immich_server
     image: ghcr.io/immich-app/immich-server:{{ immich_version }}
     volumes:
-      - "{{ immich_host_path }}/immich/:/usr/src/app/upload"
+      # Immich v3+ reads the library from /data (v2 used /usr/src/app/upload)
+      - "{{ immich_host_path }}/immich:/data"
       - "/etc/localtime:/etc/localtime:ro"
     ports:
       - '2283:2283'
@@ -22,8 +23,6 @@ services:
       - REDIS_PASSWORD={{ redis_password }}
       - REDIS_DBINDEX=1  # Optional: if you want specific Redis DB
 
-      - UPLOAD_LOCATION=/usr/src/app  # Must match container volume mount
-
       - NODE_ENV=production
       - IMMICH_PORT=2283
       - IMMICH_MACHINE_LEARNING_URL=http://immich_machine_learning:3003
@@ -35,6 +34,9 @@ services:
   immich-machine-learning:
     container_name: immich_machine_learning
     image: ghcr.io/immich-app/immich-machine-learning:{{ immich_machine_learning_version }}
+    environment:
+      # v3.4.3 stock compose pins model revision v2 (re-downloaded on first inference)
+      MACHINE_LEARNING_MODEL_REVISION: v2
     volumes:
       - "{{ immich_host_path }}/ml/:/cache"
     restart: unless-stopped
