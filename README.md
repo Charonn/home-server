@@ -7,52 +7,11 @@ Uses ansible to setup a home server with docker and these containers:
 - prometheus
 - mariadb
 - redis
-- steam-headless (remote gaming: Steam + Sunshine/Moonlight, on `ryzen_home_server` LXC)
 
 ## Apply to home-server
 ```bash
 ansible-playbook site.yml --private-key=~/.ssh/* --tags home-server --diff --limit proxmox_home_server
 ```
-
-## Steam Headless (remote gaming)
-
-Deployed as `josh5/steam-headless` to the `home-server` LXC (id 102) on the
-`proxmox_ryzen` host with NVIDIA GTX 1050 Ti GPU passthrough. Provides:
-
-- **Moonlight/Sunshine** for low-latency game streaming (enabled)
-- noVNC web UI on `http://home-server.shark-scylla.ts.net:8083` and via the
-  Tailscale sidecar at `https://steam-headless.shark-scylla.ts.net`
-- Steam Remote Play (host networking)
-
-Note: the Tailscale sidecar serves the **web UI** only. Moonlight streaming
-requires direct UDP to the LXC, so it connects to
-`home-server.shark-scylla.ts.net` (or the LAN IP), not via the sidecar.
-
-The playbook fully automates the setup:
-1. `proxmox_host` role (runs on `proxmox_ryzen`): ensures the `home-server` LXC
-   (id 102) exists — **only if it is missing** (never recreated) —, applies
-   `/dev/fuse` + `/dev/uinput` device passthrough and cgroup device allows to
-   `/etc/pve/lxc/102.conf` and restarts the container **only when this config
-   changed** (needed once).
-2. `home-server` role on the LXC: registers the NVIDIA container runtime with
-   Docker (`nvidia-ctk runtime configure`), deploys the compose stack.
-
-Secrets (desktop password, Sunshine credentials, paths, image version) are in
-the vault, mapped via `group_vars/ryzen_home_server/all.yml`.
-
-Apply the LXC provisioning (device passthrough config on the Proxmox host):
-```bash
-ansible-playbook site.yml --tags home-server --diff --limit proxmox_ryzen
-```
-Apply the Steam Headless application on the LXC:
-```bash
-ansible-playbook site.yml --tags steam-headless --diff --limit ryzen_home_server
-```
-Dry run (no changes applied):
-```bash
-ansible-playbook site.yml --check --diff --limit proxmox_ryzen,ryzen_home_server
-```
-
 
 ## En/Decrypt secrets
 Secret is stored in .vault_pass
@@ -108,51 +67,20 @@ und weckt nicht. smartd weckt dank `-n standby,q` nicht beim 30-min-Poll.
 Pool-Rollen sind als Defaults gesetzt: HDD-Big=data (10 min),
 SSD-Pool=boot (nie).
 
-## NVIDIA GPU stack (roles: `nvidia_driver`, `steam`)
+## NVIDIA GPU
 
-RTX 3070 Ti on the Proxmox host; consumers on the same version:
-- **Proxmox host (`proxmox_ryzen`)**: full driver via official `.run` installer
-  (DKMS-free, self-built module), persistence mode, DRM modeset.
-- **home-server LXC 102 (`ryzen_home_server`)**: userspace overlay only (no
-  kernel module) — pushed from the SAME cached installer by the `nvidia_driver`
-  role (identical version, asserted). Device passthrough (`/dev/dri`, nvidia
-  device majors, uinput/fuse) via `proxmox_host`.
-- **steam CT 110 (`steam_host`)**: userspace overlay via the same
-  `nvidia_driver` code path (no own kernel module — device-node
-  passthrough). Managed via `pct exec` from the host.
+Der NVIDIA-Treiber (RTX 3070 Ti) auf dem Proxmox-Host wird **manuell**
+installiert/geupdatet — NICHT mehr per Ansible (frühere Rolle `nvidia_driver`
+entfernt, 2026-12-22). Der laufende Treiber-Stack (Host + Userspace-Overlay in
+CT 102) bleibt unverändert im System.
 
-**Deprecated:** das steam-headless-compose-Stack auf home-server (frühere Rolle
-`home_server_gpu`) ist außer Betrieb (Marcel, 2026-10-15) und ist aus diesem
-Playbook entfernt; die CT-110-`steam`-Baseline ist der Nachfolger.
-
-**Single source of truth** for the version: `group_vars/all/nvidia_driver.yml`
-→ `nvidia_driver_version`. Bump consumers by changing that one variable.
-Current pin: `595.99.02` (latest production branch WITH keylase NvFBC patch —
-595.104.02 is newer but has no NvFBC patch yet).
+Vom Ansible verwaltet bleibt nur die **Passthrough-Infrastruktur**
+(`proxmox_host`-Rolle, Ziel `proxmox_ryzen`): Device-Nodes zur Boot-Zeit
+(`/etc/modules`, nvidia-modeset-Node-Service), LXC-102-Device-Passthrough
+(`/dev/dri`, nvidia-majors, uinput/fuse) und Char-Device-Reparatur im CT.
+Wolf (games-on-whales) im CT 102 konsumiert genau diese Nodes.
 
 Dry-run:
 ```bash
-ansible-playbook site.yml --tags nvidia_driver,steam --limit 'proxmox_ryzen,ryzen_home_server,steam_host' --check --diff
+ansible-playbook site.yml --limit proxmox_ryzen --check --diff
 ```
-
-Anwenden (host driver upgrade — reboot danach nötig):
-```bash
-ansible-playbook site.yml --tags nvidia_driver --limit proxmox_ryzen
-ansible-playbook site.yml --tags nvidia_driver --limit ryzen_home_server
-ansible-playbook site.yml --tags steam --limit steam_host
-```
-
-Wichtig: nach dem Host-Reboot die steam-CT- und Container-Neuinstallation
-nochmal durchlaufen lassen (`--tags steam,nvidia_driver --limit
-'ryzen_home_server,steam_host'`), damit die Userspace-Stacks gegen das neue
-Kernel-Modul installieren.
-
-## steam CT 110 Baseline (Rolle `steam`, Tag `steam`)
-
-Manage-Vertrag (PR: nvidia driver + steam host): lokale user `gamer` (uid
-1000), `opencode` (1001); systemd-Kette `xorg-virtual → x-compositor →
-sunshine/steam-headless` auf Display `:99`; Sunshine mit Auto-Encoder-
-Wahl (nvenc, wenn CUDA ok; sonst software-Fallback); `xvfb@10.service`
-bleibt MASKIERT (Upstream-dummy-Setup, loopt; siehe Log). Die Rolle
-schreibt über `pct exec`/`pct push` vom Proxmox-Host aus — kein
-`become` im CT (gamer-Sudo braucht PASSWD).

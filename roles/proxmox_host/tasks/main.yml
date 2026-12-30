@@ -146,14 +146,14 @@
         line: "{{ item }}"
         state: present
       loop:
-        # fuse + uinput: Legacy vom entfernten steam-headless-Stack (lineinfile
-        # kann nicht zurückziehen) — heute ohne Verbraucher, unschädlich; raus
-        # damit nur bei einer bewussten CT-Konfig-Rotation.
+        # fuse + uinput: virtuelle Devices fuer den Wolf-Container (games-on-
+        # whales nutzt uinput fuer Virtual-Input). Raus damit nur bei einer
+        # bewussten CT-Konfig-Rotation.
         - "lxc.mount.entry: /dev/fuse dev/fuse none bind,optional,create=file"
         - "lxc.mount.entry: /dev/uinput dev/uinput none bind,optional,create=file"
         # NVIDIA DRM nodes, via by-path symlinks so they survive GPU
         # renumbering across reboots (pci 01:00.0 = GTX 1050 Ti here).
-        # Required for Sunshine kmsgrab capture and OpenGL/Vulkan.
+        # Required for OpenGL/Vulkan + capture in GPU-consumer containers (Wolf).
         - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-card dev/dri/card0 none bind,optional,create=file"
         - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-render dev/dri/renderD129 none bind,optional,create=file"
         # uinput (10:223) and fuse (10:229) device nodes
@@ -163,22 +163,12 @@
         # (nvidia=195 and modeset=234 are already allowed in the base config)
         - "lxc.cgroup2.devices.allow: c 506:* rwm"
         - "lxc.cgroup2.devices.allow: c 509:* rwm"
-        # /dev/input event devices for Sunshine virtual input
+        # /dev/input event devices for virtual input (Wolf/games-on-whales)
         - "lxc.cgroup2.devices.allow: c 13:* rwm"
         # Physical input devices (may be empty on a headless host; harmless)
         - "lxc.mount.entry: /dev/input dev/input none bind,optional,create=dir"
       register: lxc_device_config
       notify: "Restart home-server LXC"
-
-    - name: Drop legacy nvidia-drm-modeset.conf — config owner is now the nvidia_driver role
-      # Konfig-Konsolidierung (PR #12, Goal 'identical driver + config on the
-      # host'): /etc/modprobe.d wird NUR NOCH vom nvidia_driver-Role modelliert
-      # (nvidia-drm-modeset-nvidia-driver.conf, modeset=1). Diese Datei war das
-      # alte Duplikat aus dieser Rolle (identischer Content) — zwei Quellen
-      # = Drift-Risiko. Absent ist check-mode-safe.
-      ansible.builtin.file:
-        path: /etc/modprobe.d/nvidia-drm-modeset.conf
-        state: absent
 
     - name: Load NVIDIA modules at host boot (before LXC autostart)
       # Without this, /dev/nvidia* are created lazily on first GPU access -
@@ -193,9 +183,11 @@
       register: nvidia_modules_boot
 
     - name: Deploy nvidia-modeset device node service (creates /dev/nvidia-modeset at boot)
-      # NvFBC (Sunshine capture) opens /dev/nvidia-modeset (c 195:254). The node
+      # NvFBC capture clients open /dev/nvidia-modeset (c 195:254). The node
       # is created lazily by nvidia-modprobe; without it NvFBC fails and
-      # Sunshine falls back to KMS. One-shot service ensures it exists early.
+      # clients fall back to KMS. One-shot service ensures it exists early.
+      # (Der Treiber selbst wird NICHT von Ansible verwaltet — nur dieses
+      # Boot-/Device-Node-Hauskeeping fuer den GPU-Passthrough ins CT 102.)
       ansible.builtin.copy:
         dest: /etc/systemd/system/nvidia-modeset-device.service
         content: |
@@ -245,44 +237,3 @@
       args:
         executable: /bin/bash   # 16#... base-prefix arithmetic needs bash
       changed_when: false
-
-    - name: Check effective nvidia-drm modeset on the running kernel
-      # Der Modul-Param existiert NUR, wenn das nvidia-Modul geladen ist.
-      # CI 2026-10-27 (fixup.md Phase 9c): nach der Host-Fixup-Reparatur war
-      # der Treiber nicht geladen -> das unbedingte `cat` endete rc=1 und
-      # liess den GESAMTEN Check-Run sterben, bevor die Folge-Rollen (z.B.
-      # idle_power) überhaupt erreicht wurden. Fehlendes Modul = Lesesignal
-      # 'not-loaded': der Warn-Task greift (!= '1'), das Reboot-Gate wird
-      # nur aus einem echten 0/1-Leseergebnis entschieden.
-      ansible.builtin.shell: |
-        p=/sys/module/nvidia_drm/parameters/modeset
-        if [ -r "$p" ]; then cat "$p"; else echo not-loaded; fi
-      register: nvidia_modeset_state
-      changed_when: false
-      check_mode: false  # read-only, safe in check mode
-
-    - name: Reboot the Proxmox host to activate nvidia-drm modeset (opt-in)
-      # DANGER: restarts the whole Proxmox host - all guests bounce.
-      ansible.builtin.reboot:
-        reboot_timeout: 600
-      when:
-        - proxmox_host_reboot_on_config_change | default(false)
-        # config-changed-this-run ist hier NICHT mehr sichtbar: die modprobe.d-
-        # Datei schreibt seither das nvidia_driver-ROLE (läuft NACH dieser Rolle;
-        # Register kann nicht rückwärts im Play fließen). Verbleibendes Signal
-        # = effektiver Zustand am laufenden Kernel: '0' -> config aktiviert,
-        #   Reboot steht an. Lag um einen Lauf verzögert auf Config-Ändertagen —
-        #   kompensiert Marcels Standard-Ablauf: Reboot + Re-Run.
-        - (nvidia_modeset_state.stdout | trim) != '1'
-        - nvidia_modeset_state.stdout | trim in ['0', '1']
-
-    - name: Warn that the Proxmox host still needs a reboot for nvidia-drm modeset
-      ansible.builtin.debug:
-        msg: >-
-          nvidia-drm modeset is not active yet ({{ nvidia_modeset_state.stdout | trim }}).
-          Reboot the Proxmox host to apply (all guests will restart), or rerun with
-          -e proxmox_host_reboot_on_config_change=true to reboot automatically.
-      when:
-        - not (proxmox_host_reboot_on_config_change | default(false))
-        # siehe Reboot-Gate oben: nur noch effektiver Zustand als Signal
-        - (nvidia_modeset_state.stdout | trim) != '1'
