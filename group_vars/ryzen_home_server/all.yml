@@ -30,3 +30,10 @@ traefik_email: "{{ traefik_email_vault }}"
 tailscale_auth_key: "{{ tailscale_auth_key_vault }}"
 tailscale_host_path: "{{ tailscale_host_path_vault }}"
 pihole_password: "{{ pihhole_password_vault }}"
+
+# --- backup.sh knobs ---
+# borg-check-Gate im backup.sh (daily quick / weekly full). Marcel hat es live
+# auskommentiert (2026-10-30, Backup-Probleme-Analyse) — hier AUS, damit der
+# nächste --tags backup-Apply das LIVE-Script abbildet statt es zurückzubiegen.
+# Reaktivierung ohne Script-Edit: backup_borg_check_enable: true.
+backup_borg_check_enable: false
