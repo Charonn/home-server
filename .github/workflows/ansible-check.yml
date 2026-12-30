@@ -15,6 +15,12 @@ on:
   pull_request:
     branches: [main]
 
+# One run per branch at a time: a new push cancels the superseded run instead
+# of queueing behind it (5-run backlog on 2026-10-16 serialized pushes ~14 min each).
+concurrency:
+  group: ansible-check-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ansible-check:
     runs-on: ubuntu-latest
@@ -22,6 +28,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+
+      # Guard fuer die --diff-Leak-Klasse (runs 38755625627 + 38170084049): ein Render,
+      # der eine Secret-Var enthaelt, wird vom Check-Mode-Diff vollstaendig geloggt.
+      # Der Scan laeuft VOR jedem ansible-step, ist stdlib-only und braucht kein Vault.
+      - name: Secret-Scan (Template-Renders vor dem --diff-Lauf)
+        run: python3 scripts/check_secrets.py
 
       - name: Install ansible
         run: pipx install ansible-core
