@@ -11,6 +11,9 @@
     - role: idle_power
       tags:
         - "idle_power"
+    - role: monitoring
+      tags:
+        - "monitoring"
 
 - hosts: ryzen_home_server
   become: yes
@@ -34,3 +37,6 @@
     - role: "backup"
       tags:
         - "backup"
+    - role: "monitoring_config"
+      tags:
+        - "monitoring"
