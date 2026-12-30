@@ -6,6 +6,8 @@ services:
     volumes:
       # Immich v3+ reads the library from /data (v2 used /usr/src/app/upload)
       - "{{ immich_host_path }}/immich:/data"
+      # Immich v4 needs a /cache volume for generated thumbnails/transcodes
+      - "{{ immich_host_path }}/cache:/cache"
       - "/etc/localtime:/etc/localtime:ro"
     ports:
       - '2283:2283'
