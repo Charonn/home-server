@@ -20,6 +20,7 @@
   loop:
     - immich
     - ml
+    - cache
     - tailscale/config
     - tailscale/state
 
