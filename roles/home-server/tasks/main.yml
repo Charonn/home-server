@@ -9,6 +9,7 @@
   include_tasks: "nextcloud.yml"
 - name: "paperless"
   include_tasks: "paperless.yml"
+  tags: "paperless"
 - name: "internet-monitoring"
   include_tasks: "internet-monitoring.yml"
 # - name: "pihole"
