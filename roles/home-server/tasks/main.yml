@@ -7,6 +7,7 @@
   include_tasks: "redis.yml"
 - name: "nextcloud"
   include_tasks: "nextcloud.yml"
+  tags: "nextcloud"
 - name: "paperless"
   include_tasks: "paperless.yml"
   tags: "paperless"
