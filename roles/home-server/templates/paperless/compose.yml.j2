@@ -37,6 +37,10 @@ services:
       - PAPERLESS_DBPORT={{ database_port }}
       - PAPERLESS_ALLOWED_HOSTS={{paperless_allowed_hosts }}
       - PAPERLESS_CSRF_TRUSTED_ORIGINS={{ paperless_trusted_origins }}
+      - PAPERLESS_SECRET_KEY={{ paperless_secret_key }}
+      # v3: keep v2's always-archive and duplicate-rejection behaviour
+      - PAPERLESS_ARCHIVE_FILE_GENERATION=always
+      - PAPERLESS_CONSUMER_DELETE_DUPLICATES=true
     labels:
       - traefik.enable=false
     healthcheck:

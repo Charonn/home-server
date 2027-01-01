@@ -23,6 +23,7 @@ tailscale_auth_key: "{{ tailscale_auth_key_vault }}"
 tailscale_version: "v1.104"
 
 paperless_version: "{{ paperless_version_vault }}"
+paperless_secret_key: "{{ paperless_secret_key_vault }}"
 paperless_allowed_hosts: "{{ paperless_allowed_hosts_vault }}"
 paperless_trusted_origins: "{{ paperless_trusted_origins_vault }}"
 
