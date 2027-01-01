@@ -91,7 +91,7 @@
 - name: Run Prometheus container
   docker_container:
     name: prometheus
-    image: prom/prometheus:v2.25.2
+    image: prom/prometheus:v3
     state: started
     restart_policy: unless-stopped
     ports:
@@ -102,8 +102,6 @@
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
-      - "--web.console.templates=/usr/share/prometheus/consoles"
     networks:
       - name: back-tier
 #    links:
@@ -113,7 +111,7 @@
 - name: Run Grafana container
   docker_container:
     name: grafana
-    image: grafana/grafana
+    image: grafana/grafana:13.4
     state: started
     restart_policy: unless-stopped
     ports:
@@ -129,7 +127,7 @@
 - name: Run Blackbox Exporter container
   docker_container:
     name: ping
-    image: prom/blackbox-exporter
+    image: prom/blackbox-exporter:v0
     state: started
     restart_policy: unless-stopped
     ports:
@@ -163,7 +161,7 @@
 - name: Run Node Exporter container
   docker_container:
     name: nodeexporter
-    image: prom/node-exporter
+    image: prom/node-exporter:v1
     state: started
     privileged: yes
     restart_policy: unless-stopped
@@ -176,7 +174,7 @@
     command:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
-      - "--collector.filesystem.ignored-mount-points"
+      - "--collector.filesystem.mount-points-exclude"
       - "^/(sys|proc|dev|host|etc|rootfs/var/lib/docker/containers|rootfs/var/lib/docker/overlay2|rootfs/run/docker/netns|rootfs/var/lib/docker/aufs)($$|/)"
     networks:
       - name: back-tier
