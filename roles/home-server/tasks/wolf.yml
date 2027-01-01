@@ -2,7 +2,8 @@
 # Wolf (games-on-whales) — Moonlight/GameStream-Host in CT 102.
 #
 # Host-Voraussetzungen, die diese Rolle BEWUSST nicht verwaltet (PVE-/CT-Ebene):
-#   * GPU-Knoten im CT: /dev/dri, /dev/nvidia* (PVE-Passthrough + nvidia_driver ct_userspace)
+#   * GPU-Knoten im CT: /dev/dri (Verzeichnis-Bind im PVE-Passthrough, Rolle proxmox_host)
+#     + /dev/nvidia* (Treiber-Hauskeeping auf dem Host, Treiber selbst manuell)
 #   * Bind-Mounts /mnt/dev -> /dev und /mnt/udev -> /run/udev (Docker im CT kann /dev nicht
 #     direkt mounten; ohne sie startet Wolf ohne GPU-/Input-Geraete). Achtung: aktuell nur
 #     Runtime-Units (kein Fragment in /etc/systemd/system, kein fstab-Eintrag) — nach einem
