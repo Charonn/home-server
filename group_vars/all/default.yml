@@ -18,9 +18,10 @@ tailscale_beszel_auth_key: "{{ tailscale_beszel_auth_key_vault }}"
 tailscale_auth_key: "{{ tailscale_auth_key_vault }}"
 
 # Central Tailscale sidecar container version. Used by all compose templates
-# and the pihole sidecar task. "v1.104" tracks the latest 1.104.x patch
-# release; pin to an exact version (e.g. "v1.104.4") to freeze it.
-tailscale_version: "v1.104"
+# and the pihole sidecar task. "v1.106" tracks the latest 1.106.x patch
+# release; pin to an exact version (e.g. "v1.106.4") to freeze it.
+# Tailscale publishes no "v1" line tag, so v1.106 is the nearest maintained line.
+tailscale_version: "v1.106"
 
 paperless_version: "{{ paperless_version_vault }}"
 paperless_secret_key: "{{ paperless_secret_key_vault }}"
