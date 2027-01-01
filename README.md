@@ -84,3 +84,44 @@ Dry-run:
 ```bash
 ansible-playbook site.yml --limit proxmox_ryzen --check --diff
 ```
+
+### DRM-Nummerierung nach Kernel 7.0 (PVE 9.3, 2027-01-01)
+
+Kernel 7.0 hat die `/dev/dri`-Nummerierung auf ryzen gedreht (live verifiziert):
+
+| Gerät | PCI | vor 9.3 | seit 9.3 |
+|---|---|---|---|
+| RTX 3070 Ti | `01:00.0` | card0 / renderD129 | card1 / renderD128 |
+| AMD Cezanne iGPU | `0a:00.0` | card1 / renderD128 | card2 / renderD129 |
+
+Deshalb adressiert jeder Consumer seine GPU per **by-path**-Pfad
+(`/dev/dri/by-path/pci-0000:01:00.0-render`), nie per renderD-Nummer. Der CT
+bindet den ganzen `/dev/dri`-Baum (ein Verzeichnis-Bind, `c 226:*`), damit die
+by-path-Symlinks im Gast ankommen; einzelne Node-Pins würden die umnummerierten
+Knoten maskieren — Wolf (NVENC) liefe, jellyfin (VAAPI) bräche. Ausnahme:
+**privilegierte** Docker-Container wie jellyfin bekommen im Container nur die
+Roh-Nodes neu angelegt, keine by-path-Symlinks — dort bleibt
+`VaapiDevice=/dev/dri/renderD129` stehen und muss nach einem weiteren
+Nummernwechsel erneut geprüft werden.
+
+## Wolf (games-on-whales, CT 102)
+
+`roles/home-server/tasks/wolf.yml` (Tag `wolf`) deployt `/opt/wolf/compose.yml`
+aus `templates/wolf/compose.yml.j2` und startet den Stack. Die Host-
+Voraussetzungen prüft der erste Task selbst und bricht mit `MISSING ...` ab,
+statt Wolf ohne GPU zu starten: Bind-Mounts `/mnt/dev` -> `/dev` und
+`/mnt/udev` -> `/run/udev` (aktuell Runtime-Units ohne fstab/Fragment — nach
+einem CT-Reboot neu setzen) sowie das Docker-Volume `nvidia-driver-vol`
+(GOW-Treiber-Userspace). `/opt/wolf/wolf-cfg` ist Runtime-State (TLS-Key/Cert,
+Pairing, `config.toml`) und wird nicht getemplatet. Der Render-Node kommt aus
+`wolf_render_node` (`group_vars/ryzen_home_server/all.yml`, by-path).
+
+Trockenlauf:
+```bash
+ansible-playbook site.yml --limit ryzen_home_server --tags wolf --check --diff
+```
+
+Anwenden:
+```bash
+ansible-playbook site.yml --limit ryzen_home_server --tags wolf
+```

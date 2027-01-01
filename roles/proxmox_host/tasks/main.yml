@@ -151,14 +151,21 @@
         # bewussten CT-Konfig-Rotation.
         - "lxc.mount.entry: /dev/fuse dev/fuse none bind,optional,create=file"
         - "lxc.mount.entry: /dev/uinput dev/uinput none bind,optional,create=file"
-        # NVIDIA DRM nodes, via by-path symlinks so they survive GPU
-        # renumbering across reboots (pci 01:00.0 = GTX 1050 Ti here).
-        # Required for OpenGL/Vulkan + capture in GPU-consumer containers (Wolf).
-        - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-card dev/dri/card0 none bind,optional,create=file"
-        - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-render dev/dri/renderD129 none bind,optional,create=file"
+        # /dev/dri: bind the WHOLE tree, never single nodes. PVE 9.3 / kernel
+        # 7.0 flipped the DRM numbering on this host (2027-01-01):
+        #   NVIDIA 3070 Ti   (01:00.0): card0/renderD129 -> card1/renderD128
+        #   AMD Cezanne iGPU (0a:00.0): renderD128      -> renderD129
+        # The old per-node pins (by-path source -> hardcoded card0/renderD129
+        # target) therefore SHADOW the real nodes: they keep Wolf (NVENC) alive
+        # but break jellyfin (VAAPI on the AMD iGPU). A directory bind passes
+        # the host numbering 1:1 - by-path symlinks included - so every
+        # consumer addresses its GPU by PCI path instead of renderD number.
+        - "lxc.mount.entry: /dev/dri dev/dri none bind,optional,create=dir"
         # uinput (10:223) and fuse (10:229) device nodes
         - "lxc.cgroup2.devices.allow: c 10:223 rwm"
         - "lxc.cgroup2.devices.allow: c 10:229 rwm"
+        # DRM major (226) for the /dev/dri directory bind above
+        - "lxc.cgroup2.devices.allow: c 226:* rwm"
         # NVIDIA device majors on this kernel: uvm=506, caps=509
         # (nvidia=195 and modeset=234 are already allowed in the base config)
         - "lxc.cgroup2.devices.allow: c 506:* rwm"
@@ -168,6 +175,21 @@
         # Physical input devices (may be empty on a headless host; harmless)
         - "lxc.mount.entry: /dev/input dev/input none bind,optional,create=dir"
       register: lxc_device_config
+      notify: "Restart home-server LXC"
+
+    - name: Remove the legacy numbered /dev/dri pins from the LXC config
+      # Self-healing: lineinfile cannot delete lines this role no longer
+      # declares, so a conf that still carries the pre-9.3 per-node pins would
+      # keep them next to the new directory bind - and those pins shadow the
+      # renumbered nodes (see the passthrough comment above).
+      ansible.builtin.lineinfile:
+        path: "/etc/pve/lxc/{{ home_server_lxc_vmid }}.conf"
+        line: "{{ item }}"
+        state: absent
+      loop:
+        - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-card dev/dri/card0 none bind,optional,create=file"
+        - "lxc.mount.entry: /dev/dri/by-path/pci-0000:01:00.0-render dev/dri/renderD129 none bind,optional,create=file"
+      register: lxc_legacy_dri_pins
       notify: "Restart home-server LXC"
 
     - name: Load NVIDIA modules at host boot (before LXC autostart)
@@ -216,13 +238,14 @@
         state: "{{ 'restarted' if nvidia_modeset_unit.changed else 'started' }}"
       when: not ansible_check_mode
 
-    - name: Ensure NVIDIA/DRM device nodes inside the LXC are real char devices
-      # Repairs the empty regular files left by the optional bind mounts when
-      # the LXC booted before the host nodes existed. No LXC restart needed.
+    - name: Ensure NVIDIA device nodes inside the LXC are real char devices
+      # Repairs the empty regular files left by the optional /dev/nvidia*
+      # file binds when the LXC booted before the host nodes existed. /dev/dri
+      # needs no repair: it is a directory bind and carries the real nodes.
       ansible.builtin.shell: |
         set -e
         pct status {{ home_server_lxc_vmid }} | grep -q 'status: running' || { echo "LXC not running - skipped"; exit 0; }
-        for pair in "nvidia0" "nvidiactl" "nvidia-uvm" "nvidia-uvm-tools" "nvidia-modeset" "dri/card0" "dri/renderD129"; do
+        for pair in "nvidia0" "nvidiactl" "nvidia-uvm" "nvidia-uvm-tools" "nvidia-modeset"; do
           host_path="/dev/${pair}"
           if [ ! -c "${host_path}" ]; then
             echo "skip ${host_path} (not a char device on host yet)"
